@@ -497,16 +497,16 @@ ROUTES = SessionRoutes()
 
 def upstream_headers(a):
     with LOCK:
-        headers = {"Authorization": "Bearer " + a["tokens"]["access_token"]}
+        headers = {"Authorization": "Bearer " + a["tokens"]["access_token"],
+                   # Both channels key prompt cache by this header, not by the body
+                   # prompt_cache_key; a stable per-account session lets repeated
+                   # prefixes hit cache across requests (measured on both Codex and
+                   # SIWC: cached_tokens 0 without it, ~99% with it on a 1.6k prefix).
+                   "session_id": str(uuid.uuid5(uuid.NAMESPACE_URL,
+                                                "siwc-gateway:" + a["id"]))}
         if a["type"] == "codex":
             headers.update({"chatgpt-account-id": a["account_id"], "originator": "codex_cli_rs",
-                            "User-Agent": "codex_cli_rs/" + CODEX_VERSION,
-                            # Codex backend keys prompt cache by this header, not by the
-                            # body prompt_cache_key; a stable per-account session lets
-                            # repeated prefixes hit cache across requests (measured:
-                            # cached_tokens 0 without it, 4096 with it on a 4k prefix).
-                            "session_id": str(uuid.uuid5(uuid.NAMESPACE_URL,
-                                                         "siwc-gateway:" + a["id"]))})
+                            "User-Agent": "codex_cli_rs/" + CODEX_VERSION})
         return headers
 
 

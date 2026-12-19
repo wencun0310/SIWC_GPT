@@ -191,7 +191,8 @@ class WebSocketTests(unittest.TestCase):
         self.assertEqual(len(self.mock.connections), 1)
         base, headers = self.mock.connections[0]
         self.assertEqual(base, gw.API_BASE)
-        self.assertEqual(headers, {'Authorization': 'Bearer fake'})
+        self.assertEqual(headers, {'Authorization': 'Bearer fake',
+                                   'session_id': gw.upstream_headers(self.accounts[1])['session_id']})
         self.assertEqual(self.mock.requests[-1]['input'], output)
         self.assertNotIn('stream', self.mock.requests[-1])
         self.assertEqual(self.accounts[1]['successes'], 2)

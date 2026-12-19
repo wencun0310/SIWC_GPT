@@ -61,7 +61,7 @@ Pi Responses 将上游 `input_tokens` 拆成 `input + cacheRead + cacheWrite`。
 | SIWC WS | 同窗口有 6 个完成终态，其中 2 个增量。[既有生产合成对照](websocket.md)的两次增量分别读取 1,664 / 1,695 和 1,664 / 1,714，合计 97.62%。 | 不是 6 轮都验证了 usage，也不是日常 SIWC 长任务的命中率。 |
 | SIWC HTTP | [既有小样本](websocket.md)重复前缀多次读 0。12-12 00:00–08:00 的 Astra Chat 网关记录仅见 SIWC，同窗 Pi 旧 Chat 样本为 9.34%（209 轮，1 个会话）；09:00–17:00 仅见 Codex，同窗为 96.02%（471 轮）。 | 旧版、不同请求结构、账号和时段，有时钟差；只说明值得复测。没有足够近期 SIWC Responses/SSE 样本，不支持“SIWC 永远没缓存”或“全价”这种断言。 |
 
-**路由的三个不同概念：** Pi 发 `prompt_cache_key` 和 `session-id`；`SessionRoutes` 用会话键摘要做本进程内的账号绑定；Codex 的上游 `session_id` 按账号生成，非每个 Pi 会话一个。SIWC 不加此头。显式 `/astra-route` 只限定类型，不锁具体账号；两个 Codex 账号也可能属于不同组织。重启、失效、冷却和强制切路由都可能改变绑定。不要依据一次 A/B 就把所有通道改成统一缓存键，也不要为缓存改 `store:false`。
+**路由的三个不同概念：** Pi 发 `prompt_cache_key` 和 `session-id`；`SessionRoutes` 用会话键摘要做本进程内的账号绑定；上游 `session_id` 按账号生成，非每个 Pi 会话一个（2026-12-19 起 Codex 与 SIWC 均发送）。显式 `/astra-route` 只限定类型，不锁具体账号；两个 Codex 账号也可能属于不同组织。重启、失效、冷却和强制切路由都可能改变绑定。不要为缓存改 `store:false`。
 
 **协议差异（已回环复现）：** `handle_responses()` 保留 JSON 缓存字段；`handle_chat()` 用原请求做本地路由，却没有把 `prompt_cache_key`、`prompt_cache_options`、`prompt_cache_retention` 放进新建的上游请求。这是 Chat 兼容缺口，不能解释当前 Pi Responses 的全部 miss。上游 HTTP URL 和头由网关重建，`?beta=true` 与任意客户端 `OpenAI-Beta` 不会原样上送；WS 也只有固定的握手选项。若接入需要 beta 协商的功能，须按功能白名单实现，不能把此前 Persistent 的 400 直接归因于此。
 

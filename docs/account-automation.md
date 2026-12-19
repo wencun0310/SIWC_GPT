@@ -43,18 +43,18 @@ docker run --rm --network host \
 
 | 通道 | body `prompt_cache_key` | `session_id` 请求头 | 结论 |
 | --- | --- | --- | --- |
-| SIWC（api.openai.com/v1，订阅共享） | 0 写入 | 0 写入 | 上游不提供缓存，网关无可修复项 |
+| SIWC（api.openai.com/v1，订阅共享） | 0 写入 | 同 session 第二次 `cached_tokens=1612`（1,615 前缀，99.8%） | 有缓存，**只认 session_id 头** |
 | Codex（chatgpt.com/backend-api/codex） | 0 写入 | 同 session 第二次 `cached_tokens=4096`（4k 前缀） | 有缓存，**只认 session_id 头** |
 
 - 两通道 `store:true` 均被 400 拒绝（"Store must be set to false"）；网关强制
   `store:false` 是上游要求，不是缓存失效原因。
 - 前缀需 ≥1024 tokens 才够缓存门槛；测量时用 ≥2k 前缀避免贴线误判。
-- **网关修复**：`upstream_headers()` 给 codex 账号加稳定 `session_id`
-  （`uuid5(NAMESPACE_URL, "siwc-gateway:" + 账号id)`，重启不变），使跨请求相同前缀命中；
-  siwc 不加（加了也无效）。离线测试：
-  `test_codex_headers_carry_stable_session_id_for_prompt_cache`。
-  部署后经网关复测（3.8k 前缀）：responses 第二次与 chat 均 `cached_tokens=3712`，修复生效。
-- 额度含义：codex 长上下文 agent 场景命中后前缀按缓存价计量；siwc 全价。
+- **网关修复**：`upstream_headers()` 给 codex 和 siwc 账号都加稳定 `session_id`
+  （`uuid5(NAMESPACE_URL, "siwc-gateway:" + 账号id)`，重启不变），使跨请求相同前缀命中。
+  2026-12-19 直连 A/B（同账号同 1,615 token 前缀）：无头 3 次全 0；固定头第 2 次
+  `cached_tokens=1612`；换头第 1 次 0、第 2 次 1612。离线测试：
+  `test_headers_carry_stable_session_id_for_prompt_cache`。
+- 额度含义：缓存命中的 token 仍计入 `input_tokens`，不要把它当成免费额度；具体计费口径以上游账单为准。
   [会话路由](../README.md#pi-与会话路由)在网关本地用 `prompt_cache_key` 等标识绑定账号，
   与上游缓存使用的 `session_id` 头相互独立。新会话优先 Codex，已回退 SIWC 的会话不主动切回。
   跨组织换号时，上游可能在 `input_transformations` 中以 `organization_mismatch` 移除加密推理项，
@@ -95,4 +95,4 @@ docker run --rm --network host \
 - `probe_quota()` 存原始 sources + 结构化 `summary`；后台每 `SIWC_QUOTA_INTERVAL`
   （默认 600s）自动探测 codex 账号；页面“刷新额度”手动触发。
 - 页面展示：5h/7d 已用% · 5h 重置时间 · 地区/注册/脱敏手机 · credits 余额 ·
-  不可用模型。SIWC 上游仍不提供额度与缓存（见上表）。
+  不可用模型。SIWC 上游仍不提供额度；缓存需依赖网关发送的稳定 `session_id` 头（见上表）。
